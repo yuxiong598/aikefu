@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import Date, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
@@ -14,6 +14,9 @@ class KnowledgeDocument(Base):
     filename: Mapped[str] = mapped_column(String(255))
     content_hash: Mapped[str] = mapped_column(String(64))
     indexed: Mapped[bool] = mapped_column(default=False)
+    version: Mapped[str] = mapped_column(String(50), default="1.0", server_default="1.0")
+    enabled: Mapped[bool] = mapped_column(default=True, server_default="1")
+    effective_from: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.current_timestamp())
 
 

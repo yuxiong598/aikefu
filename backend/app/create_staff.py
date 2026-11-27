@@ -2,7 +2,8 @@ import argparse
 from getpass import getpass
 from pydantic import ValidationError
 
-from .database import Base, SessionLocal, engine
+from .database import SessionLocal, engine
+from .migrations import initialize_database
 from .schema.user import Credentials
 from .service.auth import AccountConflict, create_account
 
@@ -18,7 +19,7 @@ def main() -> None:
         credentials = Credentials(username=args.username, password=password)
     except ValidationError:
         parser.exit(1, "账号格式或密码长度不符合要求。\n")
-    Base.metadata.create_all(engine)
+    initialize_database(engine)
     try:
         with SessionLocal() as session:
             user = create_account(session, credentials, role="staff")

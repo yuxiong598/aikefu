@@ -17,7 +17,12 @@ export async function createTicket(payload) {
   return data
 }
 
-export async function updateTicketStatus(id, status, version) {
-  const { data } = await tickets.patch(`/${id}/status`, { status, version })
+export async function updateTicketStatus(id, payload) {
+  const { data } = await tickets.patch(`/${id}/status`, payload)
+  return data
+}
+
+export async function replyTicket(id, payload) {
+  const { data } = await tickets.post(`/${id}/replies`, payload)
   return data
 }

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import PureWindowsPath
 from typing import Annotated, Literal
 from uuid import UUID
@@ -31,7 +31,19 @@ class ChunkPreviewResponse(BaseModel):
 ConfirmedChunkText = Annotated[str, StringConstraints(min_length=1, max_length=MAX_CHUNK_LENGTH)]
 
 
-class ConfirmDocumentRequest(BaseModel):
+DocumentVersion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+
+
+class DocumentMetadata(BaseModel):
+    version: DocumentVersion
+    enabled: bool
+    effective_from: date | None = Field(description="生效日期，留空表示立即生效")
+
+
+class ConfirmDocumentRequest(DocumentMetadata):
+    version: DocumentVersion = "1.0"
+    enabled: bool = True
+    effective_from: date | None = None
     request_id: UUID = Field(description="每次新确认生成一个 UUID，同一请求重试时复用")
     filename: str = Field(min_length=1, max_length=255, description="预览接口返回的文件名")
     chunks: list[ConfirmedChunkText] = Field(min_length=1, description="确认后的片段文本，按原文顺序")
@@ -65,6 +77,9 @@ class DocumentSummary(BaseModel):
     created_at: datetime
     chunk_count: int
     status: Literal["pending", "indexed", "deleting"]
+    version: str
+    enabled: bool
+    effective_from: date | None
 
 
 class DocumentDetail(DocumentSummary):

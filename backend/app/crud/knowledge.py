@@ -1,7 +1,8 @@
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from itertools import batched
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,8 @@ class IndexedChunk:
     filename: str
     position: int
     text: str
+    version: str
+    effective_from: date | None
 
 
 _deletion_requested = (
@@ -43,6 +46,9 @@ def document_summaries(session: Session, request_id: str | None = None):
         KnowledgeDocument.filename,
         KnowledgeDocument.created_at,
         KnowledgeDocument.indexed,
+        KnowledgeDocument.version,
+        KnowledgeDocument.enabled,
+        KnowledgeDocument.effective_from,
         _deletion_requested.label("deleting"),
         chunk_count.label("chunk_count"),
     )
@@ -77,6 +83,8 @@ def mark_document_deleting(session: Session, request_id: str) -> None:
 
 def get_indexed_chunks(session: Session, chroma_ids: list[str]) -> dict[str, IndexedChunk]:
     chunks: dict[str, IndexedChunk] = {}
+    # 按中国标准时间判断日期生效，与工作台的使用地区一致。
+    today = datetime.now(timezone(timedelta(hours=8))).date()
     # 分批绑定 ID，避免候选较多时超过 SQLite 的参数限制。
     for batch in batched(chroma_ids, 500):
         statement = (
@@ -86,11 +94,15 @@ def get_indexed_chunks(session: Session, chroma_ids: list[str]) -> dict[str, Ind
                 KnowledgeDocument.filename,
                 KnowledgeChunk.position,
                 KnowledgeChunk.text,
+                KnowledgeDocument.version,
+                KnowledgeDocument.effective_from,
             )
             .join(KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id)
             .where(
                 KnowledgeChunk.chroma_id.in_(batch),
                 KnowledgeDocument.indexed.is_(True),
+                KnowledgeDocument.enabled.is_(True),
+                or_(KnowledgeDocument.effective_from.is_(None), KnowledgeDocument.effective_from <= today),
                 ~_deletion_requested,
             )
         )
@@ -105,11 +117,18 @@ def save_document_if_new(
     filename: str,
     content_hash: str,
     chunks: list[tuple[str, str]],
+    *,
+    version: str = "1.0",
+    enabled: bool = True,
+    effective_from: date | None = None,
 ) -> DocumentIndexState:
     # 先写入唯一请求编号，避免并发请求同时认为文档尚未创建。
     statement = (
         insert(KnowledgeDocument)
-        .values(request_id=request_id, filename=filename, content_hash=content_hash, indexed=False)
+        .values(
+            request_id=request_id, filename=filename, content_hash=content_hash, indexed=False,
+            version=version, enabled=enabled, effective_from=effective_from,
+        )
         .on_conflict_do_nothing(index_elements=[KnowledgeDocument.request_id])
         .returning(KnowledgeDocument.id)
     )

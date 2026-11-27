@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 from ..crud.ticket import list_tickets
 from ..database import get_db
 from ..dependencies import CurrentUser, StaffUser
-from ..schema.ticket import CreateTicket, TicketDetail, TicketStatus, TicketSummary, UpdateTicketStatus
+from ..schema.ticket import CreateTicket, ReplyTicket, TicketDetail, TicketStatus, TicketSummary, UpdateTicketStatus
 from ..service.ticket import (
-    TicketConflict, TicketNotFound, change_status, create_ticket, read_ticket,
+    TicketConflict, TicketNotFound, change_status, create_ticket, read_ticket, reply_ticket,
 )
 
 router = APIRouter(prefix="/tickets", tags=["售后工单"])
@@ -46,7 +46,19 @@ def update(
     user: StaffUser, session: DatabaseSession,
 ) -> TicketDetail:
     try:
-        return change_status(session, None, ticket_id, payload)
+        return change_status(session, user, ticket_id, payload)
+    except TicketNotFound as exc:
+        raise HTTPException(status_code=404, detail="工单不存在。") from exc
+    except TicketConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/{ticket_id}/replies", summary="客服回复工单并记录处理进展")
+def reply(
+    ticket_id: int, payload: ReplyTicket, user: StaffUser, session: DatabaseSession,
+) -> TicketDetail:
+    try:
+        return reply_ticket(session, user, ticket_id, payload)
     except TicketNotFound as exc:
         raise HTTPException(status_code=404, detail="工单不存在。") from exc
     except TicketConflict as exc:

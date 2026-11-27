@@ -22,6 +22,7 @@ class ChatTurnRead(BaseModel):
     question: str
     answer: str
     sources: list[ChatSource]
+    has_conflict: bool = False
 
 
 class ConversationSummary(BaseModel):

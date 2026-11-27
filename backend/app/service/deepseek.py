@@ -1,5 +1,5 @@
 import httpx
-from pydantic import BaseModel, Field, StrictInt, ValidationError
+from pydantic import BaseModel, Field, StrictBool, StrictInt, ValidationError
 
 from ..config import Settings
 
@@ -15,6 +15,7 @@ class DeepSeekResponseError(Exception):
 class GroundedAnswer(BaseModel):
     answer: str = Field(min_length=1)
     citations: list[StrictInt]
+    has_conflict: StrictBool = False
 
 
 def generate_answer(settings: Settings, messages: list[dict[str, str]]) -> GroundedAnswer:

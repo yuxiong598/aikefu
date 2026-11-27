@@ -24,3 +24,4 @@ class ChatTurn(Base):
     question: Mapped[str] = mapped_column(Text)
     answer: Mapped[str] = mapped_column(Text)
     sources: Mapped[list[dict]] = mapped_column(JSON)
+    has_conflict: Mapped[bool] = mapped_column(default=False, server_default="0")

@@ -16,9 +16,13 @@ const busyAction = ref('')
 const errorMessage = ref('')
 const pendingConfirmation = shallowRef(null)
 const confirmationResult = shallowRef(null)
+const version = ref('1.0')
+const effectiveFrom = ref('')
+const enabled = ref(true)
 
 const activeStep = computed(() => (chunks.value.length ? 3 : filename.value ? 2 : 1))
 const textLength = computed(() => Array.from(text.value).length)
+const invalidMetadata = computed(() => !version.value.trim() || Array.from(version.value.trim()).length > 50)
 const uploadLocked = computed(() => Boolean(busyAction.value || pendingConfirmation.value))
 const draftLocked = computed(() => uploadLocked.value || Boolean(confirmationResult.value))
 const invalidChunk = computed(() => chunks.value.find(
@@ -65,6 +69,9 @@ async function parseSelectedFile() {
     const preview = await uploadDocument(selectedFile.value)
     confirmationResult.value = null
     filename.value = preview.filename
+    version.value = '1.0'
+    effectiveFrom.value = ''
+    enabled.value = true
     updateText(preview.text)
   } catch (error) {
     showError(error, '解析请求失败，请检查后端是否运行后再试。')
@@ -87,7 +94,7 @@ async function generatePreview() {
 }
 
 async function submitConfirmation() {
-  if (busyAction.value || confirmationResult.value || !chunks.value.length || invalidChunk.value) return
+  if (busyAction.value || confirmationResult.value || !chunks.value.length || invalidChunk.value || invalidMetadata.value) return
   busyAction.value = 'confirm'
   errorMessage.value = ''
   try {
@@ -96,6 +103,9 @@ async function submitConfirmation() {
       request_id: crypto.randomUUID(),
       filename: filename.value,
       chunks: chunks.value.map(({ text }) => text),
+      version: version.value.trim(),
+      enabled: enabled.value,
+      effective_from: effectiveFrom.value || null,
     }
     confirmationResult.value = await confirmDocument(pendingConfirmation.value)
     pendingConfirmation.value = null
@@ -195,6 +205,22 @@ async function submitConfirmation() {
       </section>
     </div>
 
+    <section v-if="filename" class="panel metadata-panel" aria-labelledby="metadata-title">
+      <h2 id="metadata-title">文档版本与生效</h2>
+      <p class="hint">同主题的新旧版本请核对后启用。停用或尚未生效的资料会退出检索。</p>
+      <div class="metadata-fields">
+        <div>
+          <label class="field-label" for="upload-version">版本号</label>
+          <el-input id="upload-version" v-model="version" :disabled="draftLocked" placeholder="例如 1.0，最多 50 个字符" />
+        </div>
+        <div>
+          <label class="field-label" for="upload-effective">生效日期（留空立即生效）</label>
+          <input id="upload-effective" v-model="effectiveFrom" type="date" :disabled="draftLocked" />
+        </div>
+      </div>
+      <label class="enabled-control"><input v-model="enabled" type="checkbox" :disabled="draftLocked" />启用此文档参与检索</label>
+    </section>
+
     <section class="panel chunks-panel" aria-labelledby="chunks-title">
       <div class="section-heading">
         <h2 id="chunks-title">核对片段</h2>
@@ -230,11 +256,12 @@ async function submitConfirmation() {
               <template v-else-if="invalidChunk">
                 请检查片段 {{ invalidChunk.index }}，内容不能为空白，且最多 {{ MAX_CHUNK_LENGTH }} 个字符。
               </template>
+              <template v-else-if="invalidMetadata">请填写 1–50 个字符的版本号。</template>
             </span>
             <el-button
               type="primary"
               :loading="busyAction === 'confirm'"
-              :disabled="Boolean(busyAction || invalidChunk)"
+              :disabled="Boolean(busyAction || invalidChunk || invalidMetadata)"
               @click="submitConfirmation"
             >
               <template v-if="busyAction === 'confirm'">正在入库</template>
@@ -361,6 +388,10 @@ h2 { margin: 0; font-size: 20px; }
 .chunk-list { display: grid; gap: 14px; padding: 0; margin: 0; list-style: none; }
 .chunk-list li { min-width: 0; padding: 13px; border: 1px solid #e1e8e9; border-radius: 8px; }
 .confirmation { margin-top: 16px; }
+.metadata-panel { margin-top: 16px; }
+.metadata-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.metadata-fields input[type='date'] { width: 100%; min-height: 32px; padding: 5px 9px; border: 1px solid #b6c9ce; border-radius: 5px; font: inherit; color: #172b36; }
+.enabled-control { display: flex; align-items: center; gap: 8px; margin-top: 15px; font-size: 14px; }
 
 @media (max-width: 700px) {
   .masthead-inner { padding: 0 16px; }
@@ -369,5 +400,6 @@ h2 { margin: 0; font-size: 20px; }
   .panel { padding: 17px; }
   .steps li { gap: 5px; padding: 8px 6px; font-size: 12px; }
   .step-number { flex-basis: 21px; height: 21px; }
+  .metadata-fields { grid-template-columns: 1fr; }
 }
 </style>

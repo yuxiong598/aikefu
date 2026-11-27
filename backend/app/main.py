@@ -4,7 +4,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from .config import Settings
-from .database import Base, engine
+from .database import engine
+from .migrations import initialize_database
 from .router.auth import router as auth_router
 from .router.chat import router as chat_router
 from .router.documents import router as documents_router
@@ -15,8 +16,8 @@ from .router.tickets import router as tickets_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    # 启动时创建已注册的业务表，已有数据会保留。
-    Base.metadata.create_all(engine)
+    # 升级旧版字段并创建缺失表，可重复执行。
+    initialize_database(engine)
     yield
 
 

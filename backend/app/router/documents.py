@@ -14,6 +14,7 @@ from ..schema.document import (
     ConfirmDocumentRequest,
     ConfirmDocumentResponse,
     DocumentDetail,
+    DocumentMetadata,
     DocumentPreview,
     DocumentSummary,
 )
@@ -29,6 +30,7 @@ from ..service.knowledge import (
     list_documents,
     read_document,
     retry_document,
+    update_metadata,
 )
 from ..service.text_splitter import split_text
 
@@ -90,7 +92,8 @@ def confirm_document_chunks(
 ) -> ConfirmDocumentResponse:
     try:
         document_id = confirm_document(
-            session, str(request.request_id), request.filename, request.chunks
+            session, str(request.request_id), request.filename, request.chunks,
+            version=request.version, enabled=request.enabled, effective_from=request.effective_from,
         )
     except ConfirmationConflict as exc:
         raise HTTPException(status_code=409, detail="该请求编号已用于不同的文档内容。") from exc
@@ -131,6 +134,18 @@ def retry(request_id: UUID, session: DatabaseSession) -> DocumentDetail:
         raise HTTPException(status_code=409, detail="文档正在删除。") from exc
     except KnowledgeIndexError as exc:
         raise HTTPException(status_code=503, detail="向量索引未完成，请稍后重试。") from exc
+
+
+@router.patch("/{request_id}/metadata", summary="更新文档版本、生效日期和启用状态")
+def metadata(
+    request_id: UUID, payload: DocumentMetadata, session: DatabaseSession
+) -> DocumentDetail:
+    try:
+        return update_metadata(session, str(request_id), payload)
+    except DocumentNotFound as exc:
+        raise HTTPException(status_code=404, detail="文档不存在。") from exc
+    except DocumentDeleting as exc:
+        raise HTTPException(status_code=409, detail="文档正在删除。") from exc
 
 
 @router.delete("/{request_id}", status_code=204, summary="删除文档、片段和向量")

@@ -1,5 +1,4 @@
 from typing import Annotated, Literal
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
@@ -20,12 +19,3 @@ class UserRead(BaseModel):
 class LoginResult(BaseModel):
     token: str
     user: UserRead
-
-
-class ClaimBrowser(BaseModel):
-    browser_id: UUID
-
-
-class ClaimResult(BaseModel):
-    conversations: int
-    tickets: int

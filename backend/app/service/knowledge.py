@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+from datetime import date
 from threading import Lock
 
 from sqlalchemy.orm import Session
@@ -17,7 +18,7 @@ from ..crud.knowledge import (
 )
 from ..rag.embedding import encode_documents, encode_query
 from ..rag.vector_store import ChromaStore
-from ..schema.document import ChunkPreview, DocumentDetail, DocumentSummary
+from ..schema.document import ChunkPreview, DocumentDetail, DocumentMetadata, DocumentSummary
 from ..schema.knowledge import KnowledgeHit
 
 INDEX_BATCH_SIZE = 64
@@ -57,9 +58,17 @@ def _get_store() -> ChromaStore:
 
 
 def confirm_document(
-    session: Session, request_id: str, filename: str, chunks: list[str]
+    session: Session, request_id: str, filename: str, chunks: list[str],
+    *, version: str = "1.0", enabled: bool = True, effective_from: date | None = None,
 ) -> int:
-    payload = json.dumps([filename, chunks], ensure_ascii=True, separators=(",", ":"))
+    content = [filename, chunks]
+    # 默认值沿用旧版指纹，已有确认请求升级后仍能原样重试。
+    if version != "1.0" or not enabled or effective_from is not None:
+        content.append({
+            "version": version, "enabled": enabled,
+            "effective_from": effective_from.isoformat() if effective_from is not None else None,
+        })
+    payload = json.dumps(content, ensure_ascii=True, separators=(",", ":"))
     content_hash = hashlib.sha256(payload.encode("ascii")).hexdigest()
     # 重试使用相同的 Chroma ID，覆盖可能已写入的批次。
     entries = [(f"{request_id}:{position}", text) for position, text in enumerate(chunks, start=1)]
@@ -69,7 +78,10 @@ def confirm_document(
         with session.begin():
             if deletion_requested(session, request_id):
                 raise DocumentDeleting
-            document = save_document_if_new(session, request_id, filename, content_hash, entries)
+            document = save_document_if_new(
+                session, request_id, filename, content_hash, entries,
+                version=version, enabled=enabled, effective_from=effective_from,
+            )
             if document.content_hash != content_hash:
                 raise ConfirmationConflict
 
@@ -138,6 +150,22 @@ def retry_document(session: Session, request_id: str) -> DocumentDetail:
         return read_document(session, request_id)
 
 
+def update_metadata(
+    session: Session, request_id: str, metadata: DocumentMetadata
+) -> DocumentDetail:
+    with _mutation_lock, session.begin():
+        document = get_document(session, request_id)
+        if document is None:
+            raise DocumentNotFound
+        if deletion_requested(session, request_id):
+            raise DocumentDeleting
+        document.version = metadata.version
+        document.enabled = metadata.enabled
+        document.effective_from = metadata.effective_from
+        session.flush()
+        return read_document(session, request_id)
+
+
 def delete_document(session: Session, request_id: str) -> None:
     with _mutation_lock:
         with session.begin():
@@ -187,6 +215,8 @@ def search_knowledge(session: Session, query: str, top_k: int) -> list[Knowledge
                         position=chunk.position,
                         text=chunk.text,
                         distance=match.distance,
+                        version=chunk.version,
+                        effective_from=chunk.effective_from,
                     )
                 )
                 if len(hits) == top_k:

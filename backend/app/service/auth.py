@@ -4,19 +4,16 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from sqlalchemy import delete, select, update
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..model.chat import Conversation
-from ..model.ticket import Ticket
-from ..model.user import BrowserClaim, LoginSession, User
-from ..schema.user import ClaimResult, Credentials, LoginResult, UserRead
+from ..model.user import LoginSession, User
+from ..schema.user import Credentials, LoginResult, UserRead
 
 
 class AccountConflict(Exception):
-    """账号或历史数据归属冲突。"""
+    """账号已存在。"""
 
 
 class InvalidCredentials(Exception):
@@ -81,27 +78,3 @@ def logout(session: Session, token: str) -> None:
         session.execute(delete(LoginSession).where(
             LoginSession.token_hash == hashlib.sha256(token.encode()).hexdigest()
         ))
-
-
-def claim_browser(session: Session, user_id: str, browser_id: str) -> ClaimResult:
-    try:
-        with session.begin():
-            inserted = session.scalar(
-                insert(BrowserClaim).values(browser_id=browser_id, user_id=user_id)
-                .on_conflict_do_nothing(index_elements=[BrowserClaim.browser_id])
-                .returning(BrowserClaim.browser_id)
-            )
-            claim = session.get(BrowserClaim, browser_id)
-            if claim.user_id != user_id or session.get(User, browser_id) is not None:
-                raise AccountConflict("该历史数据编号已关联账号。")
-            if inserted is None:
-                return ClaimResult(conversations=0, tickets=0)
-            chats = session.execute(
-                update(Conversation).where(Conversation.client_id == browser_id).values(client_id=user_id)
-            ).rowcount
-            tickets = session.execute(
-                update(Ticket).where(Ticket.client_id == browser_id).values(client_id=user_id)
-            ).rowcount
-            return ClaimResult(conversations=chats, tickets=tickets)
-    except IntegrityError as exc:
-        raise AccountConflict("历史工单请求编号冲突，认领未完成。") from exc

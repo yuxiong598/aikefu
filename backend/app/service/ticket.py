@@ -3,10 +3,11 @@ import hashlib
 from sqlalchemy.orm import Session
 
 from ..crud.chat import get_turns
-from ..crud.ticket import find_request, get_ticket, insert_ticket_if_new, update_status
+from ..crud.ticket import add_record, find_record, find_request, get_ticket, insert_ticket_if_new, update_status
 from ..model.chat import Conversation
 from ..schema.chat import ChatTurnRead
-from ..schema.ticket import CreateTicket, TicketDetail, UpdateTicketStatus
+from ..schema.ticket import CreateTicket, ReplyTicket, TicketDetail, UpdateTicketStatus
+from ..schema.user import UserRead
 
 
 class TicketNotFound(Exception):
@@ -52,19 +53,43 @@ def create_ticket(session: Session, client_id: str, payload: CreateTicket) -> Ti
 
 
 def change_status(
-    session: Session, client_id: str | None, ticket_id: int, payload: UpdateTicketStatus
+    session: Session, actor: UserRead, ticket_id: int, payload: UpdateTicketStatus
 ) -> TicketDetail:
     previous = "pending" if payload.status == "processing" else "processing"
+    return _record_operation(
+        session, actor, ticket_id, str(payload.request_id), payload.version,
+        previous, payload.status, payload.status, payload.resolution,
+    )
+
+
+def reply_ticket(session: Session, actor: UserRead, ticket_id: int, payload: ReplyTicket) -> TicketDetail:
+    return _record_operation(
+        session, actor, ticket_id, str(payload.request_id), payload.version,
+        "processing", "processing", "reply", payload.content,
+    )
+
+
+def _record_operation(
+    session: Session, actor: UserRead, ticket_id: int, request_id: str, version: int,
+    previous: str, status: str, action: str, content: str,
+) -> TicketDetail:
     with session.begin():
+        # 先执行条件更新取得 SQLite 写锁，再检查幂等记录，避免并发重试重复写入。
         changed = update_status(
-            session, client_id, ticket_id, previous, payload.status, payload.version
+            session, None, ticket_id, previous, status, version,
+            resolution=content if action == "completed" else "",
         )
-        ticket = get_ticket(session, client_id, ticket_id)
+        record = find_record(session, ticket_id, actor.id, request_id)
+        if record is not None:
+            if (record.action, record.content, record.ticket_version) != (action, content, version + 1):
+                raise TicketConflict("该请求编号已用于不同的处理内容。")
+            return read_ticket(session, None, ticket_id)
+        ticket = get_ticket(session, None, ticket_id)
         if ticket is None:
             raise TicketNotFound
-        # 相同更新的网络重试返回已完成的结果。
-        if changed is None and not (
-            ticket.status == payload.status and ticket.version == payload.version + 1
-        ):
-            raise TicketConflict("工单状态已变化，请刷新详情后重试。")
+        if changed is None:
+            raise TicketConflict("工单状态或处理记录已变化，请刷新详情后重试。回复仅限处理中的工单。")
+        add_record(session, ticket_id, actor.id, actor.username, request_id,
+                   action, content, status, version + 1)
+        session.flush()
         return TicketDetail.model_validate(ticket)

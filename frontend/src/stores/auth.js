@@ -52,12 +52,5 @@ export const useAuth = defineStore('auth', () => {
     }
   }
 
-  async function claimBrowser() {
-    const browserId = localStorage.getItem('customer-service.chat-client')
-    if (!browserId) return { conversations: 0, tickets: 0 }
-    const { data } = await api.post('/claim-browser', { browser_id: browserId }, { headers: headers() })
-    return data
-  }
-
-  return { user, isStaff, restore, clear, signIn, signOut, claimBrowser }
+  return { user, isStaff, restore, clear, signIn, signOut }
 })

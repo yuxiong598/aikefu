@@ -46,13 +46,13 @@ def create_conversation_if_new(
 
 def save_turn_if_new(
     session: Session, conversation_id: str, request_id: str, question: str,
-    answer: str, sources: list[dict],
+    answer: str, sources: list[dict], has_conflict: bool = False,
 ) -> ChatTurn:
     session.execute(
         insert(ChatTurn)
         .values(
             conversation_id=conversation_id, request_id=request_id,
-            question=question, answer=answer, sources=sources,
+            question=question, answer=answer, sources=sources, has_conflict=has_conflict,
         )
         .on_conflict_do_nothing(index_elements=[ChatTurn.conversation_id, ChatTurn.request_id])
     )

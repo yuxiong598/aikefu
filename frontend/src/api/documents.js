@@ -41,3 +41,8 @@ export async function retryDocument(id) {
 export async function deleteDocument(id) {
   await documents.delete('/' + id)
 }
+
+export async function updateDocumentMetadata(id, metadata) {
+  const { data } = await documents.patch(`/${id}/metadata`, metadata)
+  return data
+}

@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -14,6 +15,8 @@ class KnowledgeHit(BaseModel):
     position: int = Field(description="片段在文档中的位置，从 1 开始")
     text: str
     distance: float = Field(description="余弦距离，数值越小越相近")
+    version: str = "1.0"
+    effective_from: date | None = None
 
 
 class KnowledgeSearchResponse(BaseModel):

@@ -59,12 +59,17 @@ watch(() => chat.turns.length, async () => {
             <p class="question"><strong>你</strong><span>{{ turn.question }}</span></p>
             <div class="answer">
               <strong>智能客服</strong>
+              <el-alert
+                v-if="turn.has_conflict" title="知识资料存在冲突，请联系人工客服核实。"
+                type="warning" :closable="false" show-icon
+              />
               <p>{{ turn.answer }}</p>
               <div v-if="turn.sources.length" class="chat-sources">
                 <h3>引用来源</h3>
                 <ol>
                   <li v-for="source in turn.sources" :key="source.citation">
                     <span>来源 {{ source.citation }} · {{ source.filename }} · 片段 {{ source.position }}</span>
+                    <span class="source-version">版本 {{ source.version || '1.0' }} · {{ source.effective_from || '立即生效' }}</span>
                     <blockquote>{{ source.text }}</blockquote>
                   </li>
                 </ol>
@@ -131,6 +136,7 @@ watch(() => chat.turns.length, async () => {
 .chat-sources { margin-top: 12px; border-top: 1px solid #dce5e7; }
 .chat-sources h3 { margin: 10px 0 0; font-size: 14px; }
 .chat-sources li { margin-bottom: 9px; font-size: 13px; }
+.source-version { display: block; color: #506371; }
 .chat-sources blockquote { margin: 3px 0 0; color: #506371; }
 .composer .el-alert { margin-bottom: 12px; }
 @media (max-width: 700px) { .chat-grid { grid-template-columns: 1fr; } }

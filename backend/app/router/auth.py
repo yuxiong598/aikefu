@@ -5,9 +5,9 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..dependencies import BearerCredentials, CurrentUser
-from ..schema.user import ClaimBrowser, ClaimResult, Credentials, LoginResult, UserRead
+from ..schema.user import Credentials, LoginResult, UserRead
 from ..service.auth import (
-    AccountConflict, InvalidCredentials, claim_browser, create_account, login, logout,
+    AccountConflict, InvalidCredentials, create_account, login, logout,
 )
 
 router = APIRouter(prefix="/auth", tags=["用户登录"])
@@ -38,11 +38,3 @@ def me(user: CurrentUser) -> UserRead:
 @router.post("/logout", status_code=204, summary="退出登录")
 def sign_out(user: CurrentUser, credentials: BearerCredentials, session: DatabaseSession) -> None:
     logout(session, credentials.credentials)
-
-
-@router.post("/claim-browser", summary="认领本浏览器的历史聊天和工单")
-def claim(payload: ClaimBrowser, user: CurrentUser, session: DatabaseSession) -> ClaimResult:
-    try:
-        return claim_browser(session, user.id, str(payload.browser_id))
-    except AccountConflict as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc

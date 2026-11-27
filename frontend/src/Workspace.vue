@@ -1,10 +1,8 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import { useAuth } from './stores/auth'
 
 const auth = useAuth()
-const claiming = ref(false)
-const claimNotice = ref('')
 
 function expired() {
   auth.clear()
@@ -14,17 +12,6 @@ function expired() {
 onMounted(() => window.addEventListener('auth-expired', expired))
 onUnmounted(() => window.removeEventListener('auth-expired', expired))
 
-async function claim() {
-  claiming.value = true
-  try {
-    const result = await auth.claimBrowser()
-    claimNotice.value = `已认领 ${result.conversations} 个会话、${result.tickets} 张工单。请刷新页面查看。`
-  } catch (error) {
-    claimNotice.value = error.response?.data?.detail || '认领失败，请稍后重试。'
-  } finally {
-    claiming.value = false
-  }
-}
 </script>
 
 <template>
@@ -41,9 +28,7 @@ async function claim() {
   </header>
   <div v-if="auth.user" class="account-bar">
     <span>{{ auth.user.username }} · {{ auth.isStaff ? '客服' : '普通用户' }}</span>
-    <button type="button" :disabled="claiming" @click="claim">认领本浏览器历史数据</button>
     <button type="button" @click="auth.signOut">退出登录</button>
-    <span v-if="claimNotice" role="status">{{ claimNotice }}</span>
   </div>
   <RouterView v-slot="{ Component }">
     <KeepAlive :key="auth.user?.id || 'anonymous'">
